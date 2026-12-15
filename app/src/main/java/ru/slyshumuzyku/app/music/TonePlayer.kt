@@ -24,6 +24,26 @@ object TonePlayer {
         }
     }
 
+    fun playIntervals(rootMidi: Int, intervals: List<IntervalKind>, motion: IntervalMotion) {
+        require(intervals.isNotEmpty())
+        val parts = intervals.map { interval ->
+            val (first, second) = intervalNotePair(rootMidi, interval, motion)
+            if (motion == IntervalMotion.HARMONIC) samplesForChord(first, second) else samplesForNotes(listOf(first, second))
+        }
+        val pause = silence(300)
+        val result = ShortArray(parts.sumOf { it.size } + pause.size * (parts.size - 1))
+        var offset = 0
+        parts.forEachIndexed { index, part ->
+            part.copyInto(result, offset)
+            offset += part.size
+            if (index != parts.lastIndex) {
+                pause.copyInto(result, offset)
+                offset += pause.size
+            }
+        }
+        start(result)
+    }
+
     fun playChord(firstMidi: Int, secondMidi: Int) = start(samplesForChord(firstMidi, secondMidi))
 
     fun playComparison(question: IntervalQuestion) {

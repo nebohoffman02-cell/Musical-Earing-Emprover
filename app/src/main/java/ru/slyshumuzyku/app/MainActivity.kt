@@ -28,6 +28,7 @@ import kotlinx.coroutines.launch
 import ru.slyshumuzyku.app.data.PracticeResult
 import ru.slyshumuzyku.app.music.Direction
 import ru.slyshumuzyku.app.music.IntervalExerciseSet
+import ru.slyshumuzyku.app.music.CourseProgress
 import ru.slyshumuzyku.app.music.MusicMath
 import ru.slyshumuzyku.app.music.PitchQuestion
 import ru.slyshumuzyku.app.music.TonePlayer
@@ -49,6 +50,8 @@ class MainActivity : ComponentActivity() {
                     onDarkChange = { lifecycleScope.launch { app.settings.setDarkTheme(it) } },
                     intervalSets = app.settings.intervalSets.collectAsStateWithLifecycle(initialValue = emptyList()).value,
                     onSaveIntervalSets = { sets -> lifecycleScope.launch { app.settings.saveIntervalSets(sets) } },
+                    courseProgress = app.settings.courseProgress.collectAsStateWithLifecycle(initialValue = CourseProgress()).value,
+                    onSaveCourseProgress = { progress -> lifecycleScope.launch { app.settings.saveCourseProgress(progress) } },
                     attempts = app.database.results().observeAttemptCount(),
                     correct = app.database.results().observeCorrectCount(),
                     saveAnswer = { isCorrect, skill -> lifecycleScope.launch { app.database.results().insert(PracticeResult(correct = isCorrect, skill = skill)) } }
@@ -63,10 +66,11 @@ class MainActivity : ComponentActivity() {
 private enum class Page(val title: String) { TODAY("Сегодня"), TRAINING("Тренировки"), THEORY("Теория"), PROGRESS("Прогресс") }
 
 @Composable
-private fun SlyshuScreen(dark: Boolean, onDarkChange: (Boolean) -> Unit, intervalSets: List<IntervalExerciseSet>, onSaveIntervalSets: (List<IntervalExerciseSet>) -> Unit, attempts: kotlinx.coroutines.flow.Flow<Int>, correct: kotlinx.coroutines.flow.Flow<Int>, saveAnswer: (Boolean, String) -> Unit) {
+private fun SlyshuScreen(dark: Boolean, onDarkChange: (Boolean) -> Unit, intervalSets: List<IntervalExerciseSet>, onSaveIntervalSets: (List<IntervalExerciseSet>) -> Unit, courseProgress: CourseProgress, onSaveCourseProgress: (CourseProgress) -> Unit, attempts: kotlinx.coroutines.flow.Flow<Int>, correct: kotlinx.coroutines.flow.Flow<Int>, saveAnswer: (Boolean, String) -> Unit) {
     var page by remember { mutableStateOf(Page.TODAY) }
     var quiz by remember { mutableStateOf(false) }
     var intervals by remember { mutableStateOf(false) }
+    var course by remember { mutableStateOf(false) }
     val attemptCount by attempts.collectAsStateWithLifecycle(initialValue = 0)
     val correctCount by correct.collectAsStateWithLifecycle(initialValue = 0)
     Scaffold(
@@ -75,16 +79,17 @@ private fun SlyshuScreen(dark: Boolean, onDarkChange: (Boolean) -> Unit, interva
             NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
                 Page.entries.forEach { item ->
                     val icon = when (item) { Page.TODAY -> Icons.Default.Home; Page.TRAINING -> Icons.Default.Equalizer; Page.THEORY -> Icons.Default.LibraryMusic; Page.PROGRESS -> Icons.Default.ShowChart }
-                    NavigationBarItem(selected = page == item && !quiz && !intervals, onClick = { TonePlayer.stop(); quiz = false; intervals = false; page = item }, icon = { Icon(icon, contentDescription = item.title) }, label = { Text(item.title) })
+                    NavigationBarItem(selected = page == item && !quiz && !intervals && !course, onClick = { TonePlayer.stop(); quiz = false; intervals = false; course = false; page = item }, icon = { Icon(icon, contentDescription = item.title) }, label = { Text(item.title) })
                 }
             }
         }
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {
-            if (intervals) IntervalSection(onExit = { intervals = false }, customSets = intervalSets, onSaveSets = onSaveIntervalSets, saveAnswer = saveAnswer)
+            if (course) CourseSection(progress = courseProgress, onSaveProgress = onSaveCourseProgress, onExit = { course = false }, saveAnswer = saveAnswer)
+            else if (intervals) IntervalSection(onExit = { intervals = false }, customSets = intervalSets, onSaveSets = onSaveIntervalSets, saveAnswer = saveAnswer)
             else if (quiz) PitchExercise(onBack = { quiz = false }, saveAnswer = { saveAnswer(it, "pitch_direction") })
             else when (page) {
-                Page.TODAY -> TodayPage(onStart = { quiz = true }, onTheory = { page = Page.THEORY })
+                Page.TODAY -> TodayPage(onStart = { quiz = true }, onTheory = { page = Page.THEORY }, onContinueCourse = { course = true })
                 Page.TRAINING -> TrainingPage(onPitch = { quiz = true }, onIntervals = { intervals = true })
                 Page.THEORY -> TheoryPage(dark, onDarkChange)
                 Page.PROGRESS -> ProgressPage(attemptCount, correctCount)
@@ -94,7 +99,7 @@ private fun SlyshuScreen(dark: Boolean, onDarkChange: (Boolean) -> Unit, interva
 }
 
 @Composable
-private fun TodayPage(onStart: () -> Unit, onTheory: () -> Unit) {
+private fun TodayPage(onStart: () -> Unit, onTheory: () -> Unit, onContinueCourse: () -> Unit) {
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 18.dp)) {
         Text("СЛЫШУ МУЗЫКУ", color = Leaf, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
         Spacer(Modifier.height(28.dp))
@@ -102,6 +107,17 @@ private fun TodayPage(onStart: () -> Unit, onTheory: () -> Unit) {
         Spacer(Modifier.height(12.dp))
         Text("Пять минут сегодня — и мелодии станут ближе.", color = MaterialTheme.colorScheme.onBackground.copy(alpha = .68f), fontSize = 16.sp)
         Spacer(Modifier.height(26.dp))
+        Card(onClick = onContinueCourse, shape = RoundedCornerShape(24.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFFE3E9DC)), modifier = Modifier.fillMaxWidth()) {
+            Row(Modifier.fillMaxWidth().padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("КУРС · 3 ГЛАВЫ", color = Leaf, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                    Spacer(Modifier.height(7.dp)); Text("Основы слуха", color = Ink, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Продолжить курс  →", color = Leaf, fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 6.dp))
+                }
+                Text("→", color = Leaf, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+        Spacer(Modifier.height(16.dp))
         Card(shape = RoundedCornerShape(28.dp), colors = CardDefaults.cardColors(containerColor = Leaf), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(24.dp)) {
                 Text("ЗАНЯТИЕ НА 5 МИНУТ", color = Color(0xFFCEE2D2), fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
