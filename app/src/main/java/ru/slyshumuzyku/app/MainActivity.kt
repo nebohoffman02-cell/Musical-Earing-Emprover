@@ -217,6 +217,6 @@ private fun PitchExercise(onBack: () -> Unit, saveAnswer: (Boolean) -> Unit) {
                 }
             }
         }
-        Spacer(Modifier.height(16.dp)); Text("Тембр: чистый синтезированный тон · октава ${kotlin.math.floorDiv(question.firstMidi, 12) - 1}", color = MaterialTheme.colorScheme.onBackground.copy(alpha = .55f), fontSize = 12.sp)
+        Spacer(Modifier.height(16.dp)); Text("Тембр: чистый синтезированный тон · октава ${Math.floorDiv(question.firstMidi, 12) - 1}", color = MaterialTheme.colorScheme.onBackground.copy(alpha = .55f), fontSize = 12.sp)
     }
 }
