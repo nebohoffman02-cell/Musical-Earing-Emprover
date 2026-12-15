@@ -27,6 +27,7 @@ import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
 import ru.slyshumuzyku.app.data.PracticeResult
 import ru.slyshumuzyku.app.music.Direction
+import ru.slyshumuzyku.app.music.IntervalExerciseSet
 import ru.slyshumuzyku.app.music.MusicMath
 import ru.slyshumuzyku.app.music.PitchQuestion
 import ru.slyshumuzyku.app.music.TonePlayer
@@ -46,9 +47,11 @@ class MainActivity : ComponentActivity() {
                 SlyshuScreen(
                     dark = dark,
                     onDarkChange = { lifecycleScope.launch { app.settings.setDarkTheme(it) } },
+                    intervalSets = app.settings.intervalSets.collectAsStateWithLifecycle(initialValue = emptyList()).value,
+                    onSaveIntervalSets = { sets -> lifecycleScope.launch { app.settings.saveIntervalSets(sets) } },
                     attempts = app.database.results().observeAttemptCount(),
                     correct = app.database.results().observeCorrectCount(),
-                    saveAnswer = { isCorrect -> lifecycleScope.launch { app.database.results().insert(PracticeResult(correct = isCorrect)) } }
+                    saveAnswer = { isCorrect, skill -> lifecycleScope.launch { app.database.results().insert(PracticeResult(correct = isCorrect, skill = skill)) } }
                 )
             }
         }
@@ -60,9 +63,10 @@ class MainActivity : ComponentActivity() {
 private enum class Page(val title: String) { TODAY("Сегодня"), TRAINING("Тренировки"), THEORY("Теория"), PROGRESS("Прогресс") }
 
 @Composable
-private fun SlyshuScreen(dark: Boolean, onDarkChange: (Boolean) -> Unit, attempts: kotlinx.coroutines.flow.Flow<Int>, correct: kotlinx.coroutines.flow.Flow<Int>, saveAnswer: (Boolean) -> Unit) {
+private fun SlyshuScreen(dark: Boolean, onDarkChange: (Boolean) -> Unit, intervalSets: List<IntervalExerciseSet>, onSaveIntervalSets: (List<IntervalExerciseSet>) -> Unit, attempts: kotlinx.coroutines.flow.Flow<Int>, correct: kotlinx.coroutines.flow.Flow<Int>, saveAnswer: (Boolean, String) -> Unit) {
     var page by remember { mutableStateOf(Page.TODAY) }
     var quiz by remember { mutableStateOf(false) }
+    var intervals by remember { mutableStateOf(false) }
     val attemptCount by attempts.collectAsStateWithLifecycle(initialValue = 0)
     val correctCount by correct.collectAsStateWithLifecycle(initialValue = 0)
     Scaffold(
@@ -71,16 +75,17 @@ private fun SlyshuScreen(dark: Boolean, onDarkChange: (Boolean) -> Unit, attempt
             NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
                 Page.entries.forEach { item ->
                     val icon = when (item) { Page.TODAY -> Icons.Default.Home; Page.TRAINING -> Icons.Default.Equalizer; Page.THEORY -> Icons.Default.LibraryMusic; Page.PROGRESS -> Icons.Default.ShowChart }
-                    NavigationBarItem(selected = page == item && !quiz, onClick = { TonePlayer.stop(); quiz = false; page = item }, icon = { Icon(icon, contentDescription = item.title) }, label = { Text(item.title) })
+                    NavigationBarItem(selected = page == item && !quiz && !intervals, onClick = { TonePlayer.stop(); quiz = false; intervals = false; page = item }, icon = { Icon(icon, contentDescription = item.title) }, label = { Text(item.title) })
                 }
             }
         }
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {
-            if (quiz) PitchExercise(onBack = { quiz = false }, saveAnswer = saveAnswer)
+            if (intervals) IntervalSection(onExit = { intervals = false }, customSets = intervalSets, onSaveSets = onSaveIntervalSets, saveAnswer = saveAnswer)
+            else if (quiz) PitchExercise(onBack = { quiz = false }, saveAnswer = { saveAnswer(it, "pitch_direction") })
             else when (page) {
                 Page.TODAY -> TodayPage(onStart = { quiz = true }, onTheory = { page = Page.THEORY })
-                Page.TRAINING -> TrainingPage(onStart = { quiz = true })
+                Page.TRAINING -> TrainingPage(onPitch = { quiz = true }, onIntervals = { intervals = true })
                 Page.THEORY -> TheoryPage(dark, onDarkChange)
                 Page.PROGRESS -> ProgressPage(attemptCount, correctCount)
             }
@@ -122,15 +127,13 @@ private fun TodayPage(onStart: () -> Unit, onTheory: () -> Unit) {
 }
 
 @Composable
-private fun TrainingPage(onStart: () -> Unit) {
+private fun TrainingPage(onPitch: () -> Unit, onIntervals: () -> Unit) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp)) {
         Text("Тренировки", fontSize = 30.sp, fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.height(8.dp)); Text("Выбери навык и прислушайся к деталям.", color = MaterialTheme.colorScheme.onBackground.copy(alpha = .65f))
         Spacer(Modifier.height(22.dp))
-        TrainingCard("01", "Направление звука", "Выше · ниже · одинаково", true, onStart)
-        TrainingCard("02", "Интервалы", "Скоро в следующих занятиях", false) {}
-        TrainingCard("03", "Ритм и пульс", "Скоро в следующих занятиях", false) {}
-        TrainingCard("04", "Мелодический диктант", "Скоро в следующих занятиях", false) {}
+        TrainingCard("01", "Направление звука", "Выше · ниже · одинаково", true, onPitch)
+        TrainingCard("02", "Интервалы", "Сравнение · распознавание · справочник", true, onIntervals)
     }
 }
 
