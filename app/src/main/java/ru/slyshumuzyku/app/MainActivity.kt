@@ -52,6 +52,8 @@ class MainActivity : ComponentActivity() {
                     onSaveIntervalSets = { sets -> lifecycleScope.launch { app.settings.saveIntervalSets(sets) } },
                     courseProgress = app.settings.courseProgress.collectAsStateWithLifecycle(initialValue = CourseProgress()).value,
                     onSaveCourseProgress = { progress -> lifecycleScope.launch { app.settings.saveCourseProgress(progress) } },
+                    scaleCourseProgress = app.settings.scaleCourseProgress.collectAsStateWithLifecycle(initialValue = CourseProgress()).value,
+                    onSaveScaleCourseProgress = { progress -> lifecycleScope.launch { app.settings.saveScaleCourseProgress(progress) } },
                     attempts = app.database.results().observeAttemptCount(),
                     correct = app.database.results().observeCorrectCount(),
                     saveAnswer = { isCorrect, skill -> lifecycleScope.launch { app.database.results().insert(PracticeResult(correct = isCorrect, skill = skill)) } }
@@ -66,11 +68,13 @@ class MainActivity : ComponentActivity() {
 private enum class Page(val title: String) { TODAY("Сегодня"), TRAINING("Тренировки"), THEORY("Теория"), PROGRESS("Прогресс") }
 
 @Composable
-private fun SlyshuScreen(dark: Boolean, onDarkChange: (Boolean) -> Unit, intervalSets: List<IntervalExerciseSet>, onSaveIntervalSets: (List<IntervalExerciseSet>) -> Unit, courseProgress: CourseProgress, onSaveCourseProgress: (CourseProgress) -> Unit, attempts: kotlinx.coroutines.flow.Flow<Int>, correct: kotlinx.coroutines.flow.Flow<Int>, saveAnswer: (Boolean, String) -> Unit) {
+private fun SlyshuScreen(dark: Boolean, onDarkChange: (Boolean) -> Unit, intervalSets: List<IntervalExerciseSet>, onSaveIntervalSets: (List<IntervalExerciseSet>) -> Unit, courseProgress: CourseProgress, onSaveCourseProgress: (CourseProgress) -> Unit, scaleCourseProgress: CourseProgress, onSaveScaleCourseProgress: (CourseProgress) -> Unit, attempts: kotlinx.coroutines.flow.Flow<Int>, correct: kotlinx.coroutines.flow.Flow<Int>, saveAnswer: (Boolean, String) -> Unit) {
     var page by remember { mutableStateOf(Page.TODAY) }
     var quiz by remember { mutableStateOf(false) }
     var intervals by remember { mutableStateOf(false) }
     var course by remember { mutableStateOf(false) }
+    var scaleCourse by remember { mutableStateOf(false) }
+    var majorMinor by remember { mutableStateOf(false) }
     val attemptCount by attempts.collectAsStateWithLifecycle(initialValue = 0)
     val correctCount by correct.collectAsStateWithLifecycle(initialValue = 0)
     Scaffold(
@@ -79,18 +83,20 @@ private fun SlyshuScreen(dark: Boolean, onDarkChange: (Boolean) -> Unit, interva
             NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
                 Page.entries.forEach { item ->
                     val icon = when (item) { Page.TODAY -> Icons.Default.Home; Page.TRAINING -> Icons.Default.Equalizer; Page.THEORY -> Icons.Default.LibraryMusic; Page.PROGRESS -> Icons.Default.ShowChart }
-                    NavigationBarItem(selected = page == item && !quiz && !intervals && !course, onClick = { TonePlayer.stop(); quiz = false; intervals = false; course = false; page = item }, icon = { Icon(icon, contentDescription = item.title) }, label = { Text(item.title) })
+                    NavigationBarItem(selected = page == item && !quiz && !intervals && !course && !scaleCourse && !majorMinor, onClick = { TonePlayer.stop(); quiz = false; intervals = false; course = false; scaleCourse = false; majorMinor = false; page = item }, icon = { Icon(icon, contentDescription = item.title) }, label = { Text(item.title) })
                 }
             }
         }
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {
             if (course) CourseSection(progress = courseProgress, onSaveProgress = onSaveCourseProgress, onExit = { course = false }, saveAnswer = saveAnswer)
+            else if (scaleCourse) ScaleCourseSection(progress = scaleCourseProgress, onSaveProgress = onSaveScaleCourseProgress, onExit = { scaleCourse = false }, saveAnswer = saveAnswer)
+            else if (majorMinor) MajorMinorSection(onExit = { majorMinor = false }, saveAnswer = saveAnswer)
             else if (intervals) IntervalSection(onExit = { intervals = false }, customSets = intervalSets, onSaveSets = onSaveIntervalSets, saveAnswer = saveAnswer)
             else if (quiz) PitchExercise(onBack = { quiz = false }, saveAnswer = { saveAnswer(it, "pitch_direction") })
             else when (page) {
-                Page.TODAY -> TodayPage(onStart = { quiz = true }, onTheory = { page = Page.THEORY }, onContinueCourse = { course = true })
-                Page.TRAINING -> TrainingPage(onPitch = { quiz = true }, onIntervals = { intervals = true })
+                Page.TODAY -> TodayPage(onStart = { quiz = true }, onTheory = { page = Page.THEORY }, onContinueCourse = { course = true }, onScaleCourse = { scaleCourse = true })
+                Page.TRAINING -> TrainingPage(onPitch = { quiz = true }, onIntervals = { intervals = true }, onScaleCourse = { scaleCourse = true }, onMajorMinor = { majorMinor = true })
                 Page.THEORY -> TheoryPage(dark, onDarkChange)
                 Page.PROGRESS -> ProgressPage(attemptCount, correctCount)
             }
@@ -99,7 +105,7 @@ private fun SlyshuScreen(dark: Boolean, onDarkChange: (Boolean) -> Unit, interva
 }
 
 @Composable
-private fun TodayPage(onStart: () -> Unit, onTheory: () -> Unit, onContinueCourse: () -> Unit) {
+private fun TodayPage(onStart: () -> Unit, onTheory: () -> Unit, onContinueCourse: () -> Unit, onScaleCourse: () -> Unit) {
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 18.dp)) {
         Text("СЛЫШУ МУЗЫКУ", color = Leaf, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
         Spacer(Modifier.height(28.dp))
@@ -115,6 +121,14 @@ private fun TodayPage(onStart: () -> Unit, onTheory: () -> Unit, onContinueCours
                     Text("Продолжить курс  →", color = Leaf, fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 6.dp))
                 }
                 Text("→", color = Leaf, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        Card(onClick = onScaleCourse, shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFFFFE5CB)), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(18.dp)) {
+                Text("НОВЫЙ КУРС · 3 ГЛАВЫ", color = Leaf, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                Text("Гаммы и тональности", color = Ink, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 5.dp))
+                Text("Продолжить курс  →", color = Leaf, fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 5.dp))
             }
         }
         Spacer(Modifier.height(16.dp))
@@ -143,13 +157,15 @@ private fun TodayPage(onStart: () -> Unit, onTheory: () -> Unit, onContinueCours
 }
 
 @Composable
-private fun TrainingPage(onPitch: () -> Unit, onIntervals: () -> Unit) {
+private fun TrainingPage(onPitch: () -> Unit, onIntervals: () -> Unit, onScaleCourse: () -> Unit, onMajorMinor: () -> Unit) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp)) {
         Text("Тренировки", fontSize = 30.sp, fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.height(8.dp)); Text("Выбери навык и прислушайся к деталям.", color = MaterialTheme.colorScheme.onBackground.copy(alpha = .65f))
         Spacer(Modifier.height(22.dp))
         TrainingCard("01", "Направление звука", "Выше · ниже · одинаково", true, onPitch)
         TrainingCard("02", "Интервалы", "Сравнение · распознавание · справочник", true, onIntervals)
+        TrainingCard("03", "Мажор или минор?", "Узнай лад по звучанию гаммы", true, onMajorMinor)
+        TrainingCard("04", "Гаммы и тональности", "Тоника · лад · параллельные тональности", true, onScaleCourse)
     }
 }
 
