@@ -166,13 +166,13 @@ internal fun MajorMinorSection(onExit: () -> Unit, saveAnswer: (Boolean, String)
             Text("Слушай гамму и выбери лад. Тоники меняются. До ответа ноты и название скрыты; после ответа можно увидеть состав и сравнить мажор с минором от той же тоники.", fontSize = 16.sp, lineHeight = 24.sp, color = ScaleInk)
             Spacer(Modifier.height(18.dp)); ScaleButton("Начать · 10 вопросов  →") { started = true; run++ }
         } else {
-            key(run) { ScaleQuestionRun(List(10) { ScaleTask.Mode(createModeQuestion(Random(run * 71 + it * 13)).first) }, "Определи лад звучащей гаммы.", true, saveAnswer, onFinish = { started = false }, finishLabel = "Закончить тренировку") }
+            key(run) { ScaleQuestionRun(List(10) { ScaleTask.Mode(createModeQuestion(Random(run * 71 + it * 13)).first) }, "Определи лад звучащей гаммы.", true, saveAnswer, onFinish = { started = false }, finishLabel = "Закончить тренировку", modeLabel = "СВОБОДНАЯ ТРЕНИРОВКА") }
         }
     }
 }
 
 @Composable
-private fun ScaleQuestionRun(tasks: List<ScaleTask>, description: String, checkpoint: Boolean, saveAnswer: (Boolean, String) -> Unit, onFinish: (Int) -> Unit, finishLabel: String = if (checkpoint) "Завершить главу  →" else "Перейти к проверке  →") {
+private fun ScaleQuestionRun(tasks: List<ScaleTask>, description: String, checkpoint: Boolean, saveAnswer: (Boolean, String) -> Unit, onFinish: (Int) -> Unit, finishLabel: String = if (checkpoint) "Завершить главу  →" else "Перейти к проверке  →", modeLabel: String = if (checkpoint) "КОРОТКАЯ ПРОВЕРКА" else "ПРАКТИКА") {
     var index by remember(tasks) { mutableIntStateOf(0) }
     var selected by remember(tasks) { mutableIntStateOf(-1) }
     var right by remember(tasks) { mutableIntStateOf(0) }
@@ -195,7 +195,7 @@ private fun ScaleQuestionRun(tasks: List<ScaleTask>, description: String, checkp
     }
     val task = tasks[index]
     ScaleCard {
-        ScaleLabel(if (checkpoint) "КОРОТКАЯ ПРОВЕРКА" else "ПРАКТИКА")
+        ScaleLabel(modeLabel)
         Text(description, fontSize = 14.sp, lineHeight = 21.sp, color = ScaleGray, modifier = Modifier.padding(top = 8.dp))
         LinearProgressIndicator(progress = { (index + if (selected >= 0) 1 else 0).toFloat() / tasks.size }, modifier = Modifier.fillMaxWidth().padding(top = 12.dp))
         Text("Вопрос ${index + 1} из ${tasks.size}", color = ScaleGray, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
