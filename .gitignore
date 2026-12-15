@@ -1,0 +1,25 @@
+# Android Studio / local SDK
+local.properties
+.idea/
+*.iml
+.DS_Store
+
+# Gradle and build outputs
+.gradle/
+**/build/
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Signing keys and local secrets
+*.jks
+*.keystore
+keystore.properties
+secrets.properties
+*.pem
+*.p12
+*.key
+
+# Generated IDE / OS files
+Thumbs.db
+desktop.ini
